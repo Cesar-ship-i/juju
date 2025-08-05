@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jujutsu Kaisen Memory - Edición Especial</title>
+    <style>
+        /* Estilos Generales */
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #0d1117; /* Un fondo oscuro tipo GitHub */
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            color: #58a6ff; /* Azul brillante */
+            text-shadow: 0 0 10px #58a6ff, 0 0 20px #58a6ff;
+            margin-bottom: 20px;
+        }
+
+        /* Tablero de Juego */
+        .game-board {
+            display: grid;
+            /* Se ajusta a 6 pares (12 cartas) en una cuadrícula de 4x3 */
+            grid-template-columns: repeat(4, 120px);
+            grid-gap: 15px;
+            perspective: 1200px; /* Aumenta la perspectiva para el efecto 3D */
+        }
+
+        /* Estilo de las Cartas */
+        .card {
+            width: 120px;
+            height: 120px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.7s cubic-bezier(0.4, 0.0, 0.2, 1);
+            cursor: pointer;
+        }
+
+        .card.flipped {
+            transform: rotateY(180deg);
+        }
+        
+        /* Efecto de brillo cuando se encuentra una pareja */
+        .card.matched {
+            border: 2px solid #3fb950;
+            box-shadow: 0 0 15px #3fb950, 0 0 20px #3fb950;
+            transform: scale(1.05); /* Ligeramente más grande para destacar */
+        }
+
+        /* Caras de la carta (Anverso y Reverso) */
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden; /* Oculta la cara trasera al voltear */
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            border: 2px solid #30363d;
+        }
+
+        /* Cara Frontal (la que se ve al principio) */
+        .card-front {
+            background: linear-gradient(45deg, #21262d, #0d1117);
+            font-size: 48px;
+            color: #58a6ff;
+        }
+
+        /* Cara Trasera (la imagen del personaje) */
+        .card-back {
+            background-color: #c9d1d9;
+            transform: rotateY(180deg);
+        }
+
+        .card-back img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover; /* La imagen cubre toda la carta sin deformarse */
+        }
+
+        /* Botón de Reiniciar */
+        #restart-btn {
+            margin-top: 25px;
+            padding: 12px 25px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            background-color: #238636; /* Verde GitHub */
+            color: white;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+
+        #restart-btn:hover {
+            background-color: #2ea043;
+            transform: scale(1.05);
+        }
+        
+        /* Pantalla de Victoria */
+        #win-message {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(13, 17, 23, 0.9);
+            display: none; /* Oculto por defecto */
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 1000;
+            backdrop-filter: blur(5px);
+        }
+        
+        #win-message h2 {
+            font-size: 3.5em;
+            color: #3fb950;
+            text-shadow: 0 0 20px #3fb950;
+        }
+        
+        #win-message p {
+            font-size: 1.2em;
+            color: #c9d1d9;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>Jujutsu Kaisen Memory</h1>
+    <div class="game-board"></div>
+    <button id="restart-btn">Reiniciar Juego</button>
+    
+    <div id="win-message">
+        <h2>¡Territorio Desplegado! ¡Victoria!</h2>
+        <p>Has demostrado ser un hechicero de clase especial. Haz clic para jugar de nuevo.</p>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const gameBoard = document.querySelector('.game-board');
+            const restartBtn = document.getElementById('restart-btn');
+            const winMessage = document.getElementById('win-message');
+            
+            // --- AQUÍ ESTÁN LAS IMÁGENES QUE RECOMENDÉ ---
+            const characterImages = [
+                'https://i.pinimg.com/564x/93/29/9d/93299d6334f5a3c5a61a1e0066a2be28.jpg', // Gojo Satoru
+                'https://i.pinimg.com/564x/aa/5b/c2/aa5bc24483cb22a9a7a9657b855a0bce.jpg', // Yuji Itadori
+                'https://i.pinimg.com/564x/a4/a1/38/a4a1385413158145a278e630132338f6.jpg', // Megumi Fushiguro
+                'https://i.pinimg.com/564x/b8/63/03/b86303c27e8a937a7187e35b7e0d024e.jpg', // Nobara Kugisaki
+                'https://i.pinimg.com/564x/0a/a4/0c/0aa40c0341772c2194c77543f47c1a8e.jpg', // Kento Nanami
+                'https://i.pinimg.com/564x/55/0f/10/550f10a8d6263884521dd94e242a98f1.jpg'  // Toge Inumaki
+            ];
+
+            let flippedCards = [];
+            let matchedPairs = 0;
+            let lockBoard = false;
+
+            function createBoard() {
+                const cardImages = [...characterImages, ...characterImages];
+                cardImages.sort(() => 0.5 - Math.random());
+
+                cardImages.forEach(imageSrc => {
+                    const card = document.createElement('div');
+                    card.classList.add('card');
+                    card.dataset.image = imageSrc;
+
+                    const cardFront = document.createElement('div');
+                    cardFront.classList.add('card-face', 'card-front');
+                    cardFront.textContent = '呪';
+
+                    const cardBack = document.createElement('div');
+                    cardBack.classList.add('card-face', 'card-back');
+                    const img = document.createElement('img');
+                    img.src = imageSrc;
+                    img.alt = "Personaje de Jujutsu Kaisen";
+
+                    cardBack.appendChild(img);
+                    card.appendChild(cardFront);
+                    card.appendChild(cardBack);
+
+                    card.addEventListener('click', flipCard);
+                    gameBoard.appendChild(card);
+                });
+            }
+
+            function flipCard() {
+                if (lockBoard || this.classList.contains('flipped')) return;
+
+                this.classList.add('flipped');
+                flippedCards.push(this);
+
+                if (flippedCards.length === 2) {
+                    lockBoard = true;
+                    checkForMatch();
+                }
+            }
+
+            function checkForMatch() {
+                const [card1, card2] = flippedCards;
+                const isMatch = card1.dataset.image === card2.dataset.image;
+
+                isMatch ? disableCards(card1, card2) : unflipCards(card1, card2);
+            }
+
+            function disableCards(card1, card2) {
+                card1.removeEventListener('click', flipCard);
+                card2.removeEventListener('click', flipCard);
+                
+                setTimeout(() => {
+                    card1.classList.add('matched');
+                    card2.classList.add('matched');
+                    matchedPairs++;
+                    resetBoard();
+                    
+                    if (matchedPairs === characterImages.length) {
+                        setTimeout(() => {
+                            winMessage.style.display = 'flex';
+                        }, 700);
+                    }
+                }, 500);
+            }
+
+            function unflipCards(card1, card2) {
+                setTimeout(() => {
+                    card1.classList.remove('flipped');
+                    card2.classList.remove('flipped');
+                    resetBoard();
+                }, 1200);
+            }
+
+            function resetBoard() {
+                [flippedCards, lockBoard] = [[], false];
+            }
+
+            function restartGame() {
+                gameBoard.innerHTML = '';
+                winMessage.style.display = 'none';
+                matchedPairs = 0;
+                resetBoard();
+                createBoard();
+            }
+
+            restartBtn.addEventListener('click', restartGame);
+            winMessage.addEventListener('click', restartGame);
+
+            createBoard();
+        });
+    </script>
+
+</body>
+</html>
